@@ -37,6 +37,7 @@ main { max-width: 1600px; margin: 0 auto; padding: 16px 20px 40px; display: grid
 }
 .hint { color: var(--muted); font-size: 12px; }
 .error { color: var(--error); }
+.ok { color: var(--accent); }
 
 button {
   font: inherit; padding: 7px 14px; border-radius: 6px; cursor: pointer;

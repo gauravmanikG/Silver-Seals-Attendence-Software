@@ -20,8 +20,9 @@ const state = {
 // ───────────────────────── Settings ─────────────────────────
 function getSettings() {
   const cfg = window.APP_CONFIG || {};
+  const saved = (localStorage.getItem("gemini_api_key") || "").trim();
   return {
-    apiKey: (localStorage.getItem("gemini_api_key") || cfg.GEMINI_API_KEY || "").trim(),
+    apiKey: (looksLikeKey(saved) ? saved : cfg.GEMINI_API_KEY || "").trim(),
     model: (localStorage.getItem("gemini_model") || cfg.GEMINI_MODEL || "gemini-flash-latest").trim(),
   };
 }
@@ -31,10 +32,22 @@ function openSettings(message = "") {
   $("modelInput").value = getSettings().model;
   $("settingsMsg").textContent = message;
   $("settingsMsg").hidden = !message;
+  $("keyStatus").hidden = !(window.APP_CONFIG || {}).GEMINI_API_KEY || !!message;
   $("settingsDialog").showModal();
 }
 
+// A Gemini key is one short token with no spaces; reject anything else (e.g. a whole pasted page).
+const looksLikeKey = (k) => /^[A-Za-z0-9._\-]{20,200}$/.test(k);
+
 $("settingsBtn").addEventListener("click", () => openSettings());
+$("settingsDialog").querySelector('button[value="save"]').addEventListener("click", (e) => {
+  const key = $("apiKeyInput").value.trim();
+  if (key && !looksLikeKey(key)) {
+    e.preventDefault();
+    $("settingsMsg").textContent = "That doesn't look like a Gemini API key (it should be one short code with no spaces). Leave the box empty to use the built-in key.";
+    $("settingsMsg").hidden = false;
+  }
+});
 $("settingsDialog").addEventListener("close", () => {
   if ($("settingsDialog").returnValue !== "save") return;
   const key = $("apiKeyInput").value.trim();

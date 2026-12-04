@@ -73,8 +73,9 @@
     <form method="dialog">
       <h2>Settings</h2>
       <p id="settingsMsg" class="error" hidden></p>
-      <label>Gemini API key
-        <input type="password" id="apiKeyInput" autocomplete="off" placeholder="Uses the key in config.js if empty">
+      <p id="keyStatus" class="ok" hidden>✓ A built-in API key is already set up - you don't need to enter one.</p>
+      <label>Gemini API key <span class="hint">(optional - only to use a different key)</span>
+        <input type="password" id="apiKeyInput" autocomplete="off" placeholder="Leave empty to use the built-in key">
       </label>
       <label>Gemini model
         <input id="modelInput" list="modelList" autocomplete="off">
