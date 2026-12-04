@@ -15,7 +15,7 @@ mkdirSync(dist);
 for (const f of SITE_FILES) cpSync(new URL(f, root), new URL(f, dist), { recursive: true });
 
 const key = (process.env.GEMINI_API_KEY || "").trim();
-const model = (process.env.GEMINI_MODEL || "gemini-flash-latest").trim();
+const model = (process.env.GEMINI_MODEL || "gemini-flash-lite-latest").trim();
 if (!key) console.warn("WARNING: GEMINI_API_KEY is not set - users will have to enter a key in ⚙ Settings.");
 
 writeFileSync(

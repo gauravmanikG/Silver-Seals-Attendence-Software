@@ -9,7 +9,7 @@ It is a plain website (HTML + JavaScript, no backend). Everything runs in the br
 ## How it works
 
 1. Upload the PDF (all pages) - or photos of the pages.
-2. The browser turns every page into an image and sends all pages to Gemini at the same time (~1–2 minutes).
+2. The browser turns every page into an image and sends them to Gemini, 4 pages at a time (a 12-page PDF takes about 1–2 minutes).
 3. A review table appears next to the page photo. Cells shown in **yellow** need a human check:
    - times Gemini auto-corrected (e.g. `67:57` → `07:57`) or was unsure about
    - duplicate or missing punch codes
@@ -46,8 +46,10 @@ Open http://localhost:8000. (Opening `index.html` directly by double-click does 
 
 The **⚙ Settings** button lets a user enter a different Gemini key or model; it is saved only in that browser.
 
-- `gemini-flash-latest` (default) - fast and cheap, very accurate on the test sheet.
-- `gemini-pro-latest` - slower, may be better on very messy handwriting.
+- `gemini-flash-lite-latest` (default) - about 10–20 s a page, accurate on the test sheet.
+- `gemini-flash-latest` - about 100 s a page.
+
+If the chosen model is busy ("high demand") or has used up its daily free-tier limit, the app automatically switches to the next model in `FALLBACK_MODELS` (`gemini.js`). Each model has its own daily limit. When every model is out of quota, Settings opens and asks for another API key.
 
 ## Files
 

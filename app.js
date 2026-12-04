@@ -7,6 +7,7 @@ import {
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs/pdf.worker.min.mjs", import.meta.url).href;
 const WASM_URL = new URL("./vendor/pdfjs/wasm/", import.meta.url).href;
 const MAX_SIDE = 2400; // px, long side of each page image sent to Gemini
+const PARALLEL_PAGES = 4; // pages sent to Gemini at the same time
 
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -18,12 +19,17 @@ const state = {
 };
 
 // ───────────────────────── Settings ─────────────────────────
+// Older versions saved the model even when the user never changed it, which pinned
+// browsers to an old default. Forget that value; only real choices are kept now.
+localStorage.removeItem("gemini_model");
+const MODEL_KEY = "gemini_model_choice";
+
 function getSettings() {
   const cfg = window.APP_CONFIG || {};
   const saved = (localStorage.getItem("gemini_api_key") || "").trim();
   return {
     apiKey: (looksLikeKey(saved) ? saved : cfg.GEMINI_API_KEY || "").trim(),
-    model: (localStorage.getItem("gemini_model") || cfg.GEMINI_MODEL || "gemini-flash-latest").trim(),
+    model: (localStorage.getItem(MODEL_KEY) || cfg.GEMINI_MODEL || "gemini-flash-lite-latest").trim(),
   };
 }
 
@@ -52,8 +58,10 @@ $("settingsDialog").addEventListener("close", () => {
   if ($("settingsDialog").returnValue !== "save") return;
   const key = $("apiKeyInput").value.trim();
   const model = $("modelInput").value.trim();
+  const defaultModel = (window.APP_CONFIG || {}).GEMINI_MODEL || "gemini-flash-lite-latest";
   key ? localStorage.setItem("gemini_api_key", key) : localStorage.removeItem("gemini_api_key");
-  model ? localStorage.setItem("gemini_model", model) : localStorage.removeItem("gemini_model");
+  // Only remember a model the user actually picked; otherwise follow the site's default.
+  model && model !== defaultModel ? localStorage.setItem(MODEL_KEY, model) : localStorage.removeItem(MODEL_KEY);
 });
 
 // ───────────────────────── File picking ─────────────────────────
@@ -137,28 +145,40 @@ async function readPages(indexes) {
   const settings = getSettings();
   const started = Date.now();
   const timer = logLine("");
+  let done = 0;
   const tick = setInterval(() => {
     const s = Math.round((Date.now() - started) / 1000);
-    timer(`Gemini is reading ${indexes.length} page(s) - ${s}s (usually 1-2 minutes)`);
+    timer(`Gemini is reading: ${done} of ${indexes.length} page(s) done - ${s}s`);
   }, 1000);
   let keyRejected = false;
   let quotaUsedUp = false;
 
-  await Promise.all(indexes.map(async (i) => {
-    const update = logLine(`Page ${i + 1}: reading…`);
+  const lines = new Map(indexes.map((i) => [i, logLine(`Page ${i + 1}: waiting…`)]));
+  async function readOne(i) {
+    const update = lines.get(i);
+    update(`Page ${i + 1}: reading…`);
     try {
       state.results[i] = await readPage(state.pages[i].dataUrl, {
         ...settings,
         onRetry: (msg) => update(`Page ${i + 1}: ${msg}`),
       });
-      update(`Page ${i + 1}: ${state.results[i].rows.length} rows read ✓`, "done");
+      update(`Page ${i + 1}: ${state.results[i].rows.length} rows read ✓ (${state.results[i].model})`, "done");
     } catch (err) {
       state.results[i] = null;
       update(`Page ${i + 1} failed: ${err.message}`, "fail");
       if (err.dailyQuota) quotaUsedUp = true;
-      else if (/API key|API_KEY|PERMISSION_DENIED|403/i.test(err.message)) keyRejected = true;
+      else if (err.fatal && /API key|API_KEY|PERMISSION_DENIED|40[13]/i.test(err.message)) keyRejected = true;
     }
-  }));
+    done++;
+  }
+
+  // A few pages at a time: sending all 12 at once trips Gemini's per-minute limit.
+  const queue = [...indexes];
+  const worker = async () => {
+    while (queue.length && !keyRejected && !quotaUsedUp) await readOne(queue.shift());
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL_PAGES, queue.length) }, worker));
+  for (const i of queue) lines.get(i)(`Page ${i + 1}: not read (stopped)`, "fail");
 
   clearInterval(tick);
   timer(`Finished in ${Math.round((Date.now() - started) / 1000)}s`, "done");

@@ -14,6 +14,7 @@ For each row:
 - department: text in the "Department" column, as printed (e.g. "PACKING").
 - name: the "Employee" column. NOT the Father's/Husband's name.
 - punch_code: the number in the "Punch Code" column - the narrow column just right of the photo and just left of the first "Gate In". It may be printed or handwritten. Do NOT use the "Payroll Code" column. Ignore tick marks, dashes or lines drawn next to or over the number. Digits only.
+  Pen tick marks (✓) are often drawn right on top of the FIRST digit of the punch code: the digit under the tick still counts, so look closely at where the number starts and do not drop or change that digit. Punch codes are usually 3 or 4 digits.
 - day_in / day_out: the FIRST "Gate In" and "Gate Out" columns (day shift).
 - night_in / night_out: the SECOND "Gate In" and "Gate Out" columns (night shift).
   Times are 24-hour clock; return them as HH:MM (e.g. "07:57", "19:30", "02:00"). The separator may be written as ":" or "." or be missing. Morning hours start with 0 - a handwritten 0 often looks like a 6, so "67:57" is really "07:57" and "68.10" is "08:10". Hours are never above 23.
@@ -54,21 +55,54 @@ const SCHEMA = {
   propertyOrdering: ["date", "rows"],
 };
 
-const RETRY_STATUS = new Set([429, 500, 502, 503, 504]);
-const RETRY_WAIT_MS = [4000, 10000, 20000];
+// Tried in this order after the model chosen in config/Settings. Each model has its own
+// daily free-tier limit and its own "high demand" state, so switching is usually faster
+// than waiting.
+export const FALLBACK_MODELS = [
+  "gemini-flash-lite-latest",
+  "gemini-flash-latest",
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+];
+
+const BUSY_STATUS = new Set([500, 502, 503, 504]);
+const BUSY_WAIT_MS = [3000, 6000];        // short waits on "high demand", then next model
+const PER_MINUTE_WAIT_MS = [15000, 30000]; // 429 per-minute limit: waiting does help
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const fail = (message, props = {}) => Object.assign(new Error(message), props);
+
+/** Reads one page. Returns { date, rows, model } (model = the one that answered). */
 export async function readPage(dataUrl, { apiKey, model, onRetry }) {
   const [meta, base64] = dataUrl.split(",");
   const mimeType = meta.slice(5, meta.indexOf(";"));
-  const modelId = model.replace(/^models\//, "").trim();
-
   const body = JSON.stringify({
     contents: [{ role: "user", parts: [{ inlineData: { mimeType, data: base64 } }, { text: PROMPT }] }],
     generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA },
   });
 
-  for (let attempt = 0; ; attempt++) {
+  const models = [...new Set([model, ...FALLBACK_MODELS].map((m) => (m || "").replace(/^models\//, "").trim()).filter(Boolean))];
+  let lastErr;
+  let allDaily = true;
+  for (let i = 0; i < models.length; i++) {
+    try {
+      const result = await askModel(models[i], body, apiKey, onRetry);
+      return { ...result, model: models[i] };
+    } catch (err) {
+      if (err.fatal) throw err; // e.g. wrong API key: another model won't help
+      lastErr = err;
+      if (!err.dailyQuota) allDaily = false;
+      const next = models[i + 1];
+      if (next) onRetry?.(`${models[i]} ${err.dailyQuota ? "has no requests left today" : "is busy"} - switching to ${next}…`);
+    }
+  }
+  if (allDaily) throw fail("Today's Gemini limit for this API key is used up.", { dailyQuota: true });
+  throw lastErr;
+}
+
+async function askModel(modelId, body, apiKey, onRetry) {
+  let busy = 0, perMinute = 0, badAnswer = 0, network = 0;
+  for (;;) {
     let res, data;
     try {
       res = await fetch(`${ENDPOINT}/${encodeURIComponent(modelId)}:generateContent`, {
@@ -78,35 +112,46 @@ export async function readPage(dataUrl, { apiKey, model, onRetry }) {
       });
       data = await res.json().catch(() => ({}));
     } catch (err) {
-      if (attempt < RETRY_WAIT_MS.length) {
-        onRetry?.(`Network problem, retrying…`);
-        await sleep(RETRY_WAIT_MS[attempt]);
+      if (network++ < 2) {
+        onRetry?.("Network problem, retrying…");
+        await sleep(3000);
         continue;
       }
-      throw new Error(`Could not reach Gemini (${err.message}). Check your internet connection.`);
+      throw fail(`Could not reach Gemini (${err.message}). Check your internet connection.`, { fatal: true });
     }
 
     if (!res.ok) {
       const msg = data?.error?.message || res.statusText || "Unknown error";
-      // Daily quota used up: retrying won't help until tomorrow, so stop at once.
-      const quotaIds = (data?.error?.details || []).flatMap((d) => d.violations || []).map((v) => v.quotaId || "");
-      if (res.status === 429 && (quotaIds.some((id) => /PerDay/i.test(id)) || /per day|daily/i.test(msg))) {
-        const err = new Error("Today's Gemini limit for this API key is used up.");
-        err.dailyQuota = true;
-        throw err;
+      if (res.status === 429) {
+        const quotaIds = (data?.error?.details || []).flatMap((d) => d.violations || []).map((v) => v.quotaId || "");
+        if (quotaIds.some((id) => /PerDay/i.test(id)) || /per day|daily/i.test(msg)) {
+          throw fail(`${modelId}: daily limit used up`, { dailyQuota: true });
+        }
+        if (perMinute < PER_MINUTE_WAIT_MS.length) {
+          onRetry?.(`Too many requests this minute, waiting ${PER_MINUTE_WAIT_MS[perMinute] / 1000}s…`);
+          await sleep(PER_MINUTE_WAIT_MS[perMinute++]);
+          continue;
+        }
+        throw fail(`${modelId}: too many requests`);
       }
-      if (RETRY_STATUS.has(res.status) && attempt < RETRY_WAIT_MS.length) {
-        onRetry?.(`Gemini is busy (${res.status}), retrying in ${RETRY_WAIT_MS[attempt] / 1000}s…`);
-        await sleep(RETRY_WAIT_MS[attempt]);
-        continue;
+      if (BUSY_STATUS.has(res.status)) {
+        if (busy < BUSY_WAIT_MS.length) {
+          onRetry?.(`${modelId} is busy, retrying in ${BUSY_WAIT_MS[busy] / 1000}s…`);
+          await sleep(BUSY_WAIT_MS[busy++]);
+          continue;
+        }
+        throw fail(`Gemini is busy right now (${res.status}). Please try again in a few minutes.`);
       }
-      throw new Error(`Gemini error ${res.status}: ${msg}`);
+      if (res.status === 401 || res.status === 403 || /API key/i.test(msg)) {
+        throw fail(`Gemini error ${res.status}: ${msg}`, { fatal: true });
+      }
+      throw fail(`Gemini error ${res.status} (${modelId}): ${msg}`); // e.g. model not available: try next
     }
 
     const candidate = data.candidates?.[0];
     if (!candidate) {
       const reason = data.promptFeedback?.blockReason;
-      throw new Error(reason ? `Gemini refused the page (${reason}).` : "Gemini returned no answer.");
+      throw fail(reason ? `Gemini refused the page (${reason}).` : "Gemini returned no answer.");
     }
     const text = (candidate.content?.parts || [])
       .filter((p) => typeof p.text === "string" && !p.thought)
@@ -119,12 +164,11 @@ export async function readPage(dataUrl, { apiKey, model, onRetry }) {
       if (!Array.isArray(parsed.rows)) throw new Error("no rows");
       return parsed;
     } catch {
-      if (attempt < RETRY_WAIT_MS.length) {
-        onRetry?.(`Gemini's answer was incomplete (${candidate.finishReason || "bad JSON"}), retrying…`);
-        await sleep(RETRY_WAIT_MS[0]);
+      if (badAnswer++ < 1) {
+        onRetry?.(`Answer was incomplete (${candidate.finishReason || "bad JSON"}), asking again…`);
         continue;
       }
-      throw new Error(`Could not understand Gemini's answer (${candidate.finishReason || "bad JSON"}).`);
+      throw fail(`Could not understand Gemini's answer (${candidate.finishReason || "bad JSON"}).`);
     }
   }
 }

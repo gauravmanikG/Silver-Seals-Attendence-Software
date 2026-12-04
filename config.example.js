@@ -12,7 +12,9 @@
 window.APP_CONFIG = {
   GEMINI_API_KEY: "",
 
-  // "gemini-flash-latest" = fast and cheap.
-  // "gemini-pro-latest"   = slower, better at messy handwriting.
-  GEMINI_MODEL: "gemini-flash-latest",
+  // "gemini-flash-lite-latest" = fastest (~20s a page), default.
+  // "gemini-flash-latest"      = slower (~100s a page).
+  // If the chosen model is busy or out of daily quota, the app
+  // automatically tries the others (see FALLBACK_MODELS in gemini.js).
+  GEMINI_MODEL: "gemini-flash-lite-latest",
 };
