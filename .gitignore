@@ -5,3 +5,7 @@ config.js
 node_modules/
 .DS_Store
 Thumbs.db
+
+# Build output (created by scripts/make-config.mjs)
+dist/
+.wrangler/

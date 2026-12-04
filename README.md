@@ -28,17 +28,17 @@ python -m http.server 8000          # any static file server works
 
 Open http://localhost:8000. (Opening `index.html` directly by double-click does not work - browsers block the scripts on `file://`.)
 
-## Deploy on Cloudflare Pages (free)
+## Deploy on Cloudflare (free)
 
 `config.js` holds the API key and is **not** in GitHub (Google automatically disables Gemini keys found in public repos). Cloudflare creates it during the build:
 
-1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git** → choose this repo.
-2. Build settings:
-   - Framework preset: **None**
-   - Build command: `node scripts/make-config.mjs`
-   - Build output directory: `/`
-3. **Environment variables** → add `GEMINI_API_KEY` = your key (optional: `GEMINI_MODEL`).
-4. Save and Deploy. Every push to GitHub redeploys automatically.
+1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Continue with GitHub** → choose this repo.
+2. Settings:
+   - Project name: `silver-seals-attendence-software` (must match `name` in `wrangler.jsonc`)
+   - Build command: `node scripts/make-config.mjs` (copies the site into `dist/` and writes `dist/config.js`)
+   - Deploy command: `npx wrangler deploy` (uploads `dist/`)
+3. **Advanced settings → Build variables** → add `GEMINI_API_KEY` = your key, click **Encrypt** (optional: `GEMINI_MODEL`).
+4. Deploy. Every push to GitHub redeploys automatically.
 
 **Recommended:** in Cloudflare **Zero Trust → Access → Applications**, add your `*.pages.dev` site with a policy allowing only your HR team's emails (free up to 50 users). The key is visible to anyone who can open the site.
 
