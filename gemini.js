@@ -88,6 +88,13 @@ export async function readPage(dataUrl, { apiKey, model, onRetry }) {
 
     if (!res.ok) {
       const msg = data?.error?.message || res.statusText || "Unknown error";
+      // Daily quota used up: retrying won't help until tomorrow, so stop at once.
+      const quotaIds = (data?.error?.details || []).flatMap((d) => d.violations || []).map((v) => v.quotaId || "");
+      if (res.status === 429 && (quotaIds.some((id) => /PerDay/i.test(id)) || /per day|daily/i.test(msg))) {
+        const err = new Error("Today's Gemini limit for this API key is used up.");
+        err.dailyQuota = true;
+        throw err;
+      }
       if (RETRY_STATUS.has(res.status) && attempt < RETRY_WAIT_MS.length) {
         onRetry?.(`Gemini is busy (${res.status}), retrying in ${RETRY_WAIT_MS[attempt] / 1000}s…`);
         await sleep(RETRY_WAIT_MS[attempt]);

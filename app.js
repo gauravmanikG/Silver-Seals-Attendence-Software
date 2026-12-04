@@ -142,6 +142,7 @@ async function readPages(indexes) {
     timer(`Gemini is reading ${indexes.length} page(s) - ${s}s (usually 1-2 minutes)`);
   }, 1000);
   let keyRejected = false;
+  let quotaUsedUp = false;
 
   await Promise.all(indexes.map(async (i) => {
     const update = logLine(`Page ${i + 1}: reading…`);
@@ -154,13 +155,17 @@ async function readPages(indexes) {
     } catch (err) {
       state.results[i] = null;
       update(`Page ${i + 1} failed: ${err.message}`, "fail");
-      if (/API key|API_KEY|PERMISSION_DENIED|403/i.test(err.message)) keyRejected = true;
+      if (err.dailyQuota) quotaUsedUp = true;
+      else if (/API key|API_KEY|PERMISSION_DENIED|403/i.test(err.message)) keyRejected = true;
     }
   }));
 
   clearInterval(tick);
   timer(`Finished in ${Math.round((Date.now() - started) / 1000)}s`, "done");
-  if (keyRejected) openSettings("Gemini did not accept the API key. Please check it.");
+  if (quotaUsedUp) {
+    openSettings("Today's Gemini limit for this API key is used up. Paste your own Gemini API key below "
+      + "(free from aistudio.google.com/apikey), click Save, then click \"Retry failed pages\".");
+  } else if (keyRejected) openSettings("Gemini did not accept the API key. Please check it.");
 }
 
 $("processBtn").addEventListener("click", async () => {
