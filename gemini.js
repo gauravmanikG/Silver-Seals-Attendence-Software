@@ -7,7 +7,12 @@ const PROMPT = `This image is one page of a company attendance register titled "
 Table columns from left to right:
 Sr. | Department | Payroll Code | Employee | Father's Name/Husband Name | Image (photo) | Punch Code | Gate In | Gate Out | Gate In | Gate Out | Remarks
 
-Return one entry in "rows" for EVERY numbered employee row on the page, top to bottom, including rows where nothing is handwritten. Do not include the header row and do not invent rows.
+Return one entry in "rows" for EVERY employee row on the page, top to bottom, including rows where nothing is handwritten. Do not include the header row and do not invent rows.
+
+HANDWRITING MATTERS MOST - never skip handwritten content:
+- Rows written entirely by hand (for example extra employees added in pen below the printed rows, in empty rows, or in the margin) MUST be included as rows too. For them use the handwritten department / name / punch code; sr may be null.
+- If a printed value (name, punch code, department) is crossed out and a handwritten value is written next to it, use the handwritten value.
+- Read every pen mark in the Gate In / Gate Out columns, even if it is faint, small, overwritten, slanted or partly outside its cell.
 
 For each row:
 - sr: the number in the "Sr." column.
@@ -18,7 +23,7 @@ For each row:
 - day_in / day_out: the FIRST "Gate In" and "Gate Out" columns (day shift).
 - night_in / night_out: the SECOND "Gate In" and "Gate Out" columns (night shift).
   Times are 24-hour clock; return them as HH:MM (e.g. "07:57", "19:30", "02:00"). The separator may be written as ":" or "." or be missing. Morning hours start with 0 - a handwritten 0 often looks like a 6, so "67:57" is really "07:57" and "68.10" is "08:10". Hours are never above 23.
-  Handwriting often spills over the column lines: decide which column a time belongs to by where it STARTS. If a cell is empty, return null. Never copy a time from another row.
+  Handwriting often spills over the column lines: decide which column a time belongs to by where it STARTS. Return null ONLY if the cell is truly empty. If something is written but hard to read, return your best reading and list that field in "uncertain" - never drop it. Never copy a time from another row.
 - uncertain: list the field names (from: punch_code, name, department, day_in, day_out, night_in, night_out) whose value you could not read confidently. Empty list if everything is clear.
 
 date: the handwritten date in the "Date :" box at the top right, written as day month year (e.g. "03 12 26" means 3 December 2026). Return it as DD-MM-YYYY with a 4-digit year. null if it is not written.`;
