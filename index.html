@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Attendance Sheet to Excel</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js"></script>
+  <script src="vendor/exceljs.min.js" defer></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>Attendance Sheet <span>→</span> Excel</h1>
+    <button id="settingsBtn" class="ghost" type="button">⚙ Settings</button>
+  </header>
+
+  <main>
+    <section class="card" id="uploadSection">
+      <h2><span class="step">1</span> Upload the attendance sheet</h2>
+      <label id="dropZone" class="drop">
+        <input type="file" id="fileInput" accept="application/pdf,image/*" multiple hidden>
+        <strong>Click to choose</strong> or drag &amp; drop the PDF here
+        <span class="hint">PDF with all pages (or photos of the pages)</span>
+      </label>
+      <ul id="fileList" class="file-list"></ul>
+      <div class="actions">
+        <button id="processBtn" class="primary" type="button" disabled>Read sheet with Gemini</button>
+        <button id="retryBtn" type="button" hidden>Retry failed pages</button>
+      </div>
+      <ol id="progress" class="progress" hidden></ol>
+    </section>
+
+    <section class="card" id="reviewSection" hidden>
+      <div class="review-head">
+        <h2><span class="step">2</span> Check, correct, then download</h2>
+        <div class="toolbar">
+          <label class="inline">Date for all rows
+            <input type="text" id="dateAll" placeholder="DD-MM-YYYY" size="11">
+          </label>
+          <button id="applyDate" type="button">Apply</button>
+          <button id="addRow" type="button">+ Add row</button>
+          <button id="downloadBtn" class="primary" type="button">⬇ Download Excel</button>
+        </div>
+      </div>
+      <p id="summary" class="summary"></p>
+
+      <div class="split">
+        <div class="table-wrap">
+          <table id="table">
+            <thead>
+              <tr>
+                <th>Pg</th><th>Sr</th><th>Date</th><th>Department</th><th>Punch Code</th><th>Name</th>
+                <th class="day">Day In</th><th class="day">Day Out</th>
+                <th class="night">Night In</th><th class="night">Night Out</th><th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <aside class="viewer">
+          <div class="viewer-head">
+            <div id="pageTabs" class="tabs"></div>
+            <span class="hint">Click image to zoom</span>
+          </div>
+          <div class="viewer-box" id="viewerBox"><img id="viewerImg" alt="Page preview"></div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="settingsDialog">
+    <form method="dialog">
+      <h2>Settings</h2>
+      <p id="settingsMsg" class="error" hidden></p>
+      <label>Gemini API key
+        <input type="password" id="apiKeyInput" autocomplete="off" placeholder="Uses the key in config.js if empty">
+      </label>
+      <label>Gemini model
+        <input id="modelInput" list="modelList" autocomplete="off">
+      </label>
+      <datalist id="modelList">
+        <option value="gemini-flash-latest">Fast and cheap</option>
+        <option value="gemini-pro-latest">Better at messy handwriting</option>
+      </datalist>
+      <p class="hint">Saved only in this browser.</p>
+      <menu>
+        <button value="cancel" type="submit">Cancel</button>
+        <button value="save" type="submit" class="primary">Save</button>
+      </menu>
+    </form>
+  </dialog>
+</body>
+</html>

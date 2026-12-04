@@ -1,0 +1,7 @@
+# Holds the Gemini API key - never commit it (Google disables keys found on GitHub)
+config.js
+
+.env
+node_modules/
+.DS_Store
+Thumbs.db
