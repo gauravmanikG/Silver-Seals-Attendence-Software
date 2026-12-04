@@ -1,7 +1,7 @@
 // Cloudflare Workers config: serves the static site built into dist/.
 // "name" must match the project name in the Cloudflare dashboard.
 {
-  "name": "silver-seals-attendence-software",
+  "name": "silver-seals-attendance-webapp",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./dist"

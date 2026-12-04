@@ -34,7 +34,7 @@ Open http://localhost:8000. (Opening `index.html` directly by double-click does 
 
 1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Continue with GitHub** → choose this repo.
 2. Settings:
-   - Project name: `silver-seals-attendence-software` (must match `name` in `wrangler.jsonc`)
+   - Project name: `silver-seals-attendance-webapp` (must match `name` in `wrangler.jsonc`)
    - Build command: `node scripts/make-config.mjs` (copies the site into `dist/` and writes `dist/config.js`)
    - Deploy command: `npx wrangler deploy` (uploads `dist/`)
 3. **Advanced settings → Build variables** → add `GEMINI_API_KEY` = your key, click **Encrypt** (optional: `GEMINI_MODEL`).
